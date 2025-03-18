@@ -1,0 +1,15 @@
+name = "LeanCrypto"
+version = "0.1.0"
+defaultTargets = ["leancrypto"]
+
+[[lean_lib]]
+name = "LeanCrypto"
+
+[[lean_exe]]
+name = "leancrypto"
+root = "Main"
+
+[[require]]
+name = "batteries"
+scope = "leanprover-community"
+rev = "v4.18.0-rc1"

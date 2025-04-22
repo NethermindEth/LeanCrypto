@@ -104,15 +104,18 @@ def toBlocks : ByteArray → Array UInt64 :=
                                                           omega⟩)
           createWord64 acc offset octet := acc ^^^ (octet.toUInt64 <<< (UInt64.ofNat offset * 8))
 
-partial def absorbBlock (rate : Nat) (state : Array UInt64) (input : Array UInt64) : Array UInt64 :=
-  if input.size == 0 then state
-  else absorbBlock rate (keccakF state') (input.drop (rate / 64))
+def absorbBlock (rate : Nat) (h : rate / 64 ≠ 0) (state : Array UInt64) (input : Array UInt64) : Array UInt64 :=
+  if eq : input.size = 0 then state
+  else have : input.size - rate / 64 < input.size := by
+         omega
+       absorbBlock rate h (keccakF state') (input.drop (rate / 64))
+  termination_by input.size
   where state' : SHA3SR := Array.mapIdx (λ z el ↦ if z / 5 + 5 * (z % 5) < rate / 64
                                                   then el ^^^ (input[z / 5 + 5 * (z % 5)]!)
                                                   else el) state
 
-def absorb (rate : Nat) (ba : ByteArray) : Array UInt64 :=
-  absorbBlock rate ⟨List.replicate 25 0⟩ ∘ toBlocks <| ba
+def absorb (rate : Nat) (h : rate / 64 ≠ 0) (ba : ByteArray) : Array UInt64 :=
+  absorbBlock rate h ⟨List.replicate 25 0⟩ ∘ toBlocks <| ba
 
 end Absorb
 
@@ -151,14 +154,15 @@ def SHA3SRofByteArray (arr : ByteArray) : SHA3SR :=
 def paddingKeccak (bitrateBytes : Nat) : ByteArray → SHA3SR :=
   SHA3SRofByteArray ∘ multiratePadding bitrateBytes 0x01
 
-partial def squeeze' (rate : Nat) (l : Nat) (state : SHA3SR) : ByteArray :=
+def squeeze' (rate : Nat) (h : rate / 64 ≠ 0) (l : Nat) (state : SHA3SR) : ByteArray :=
   ByteArray.extract' (b := 0) (e := l) ∘ toLittleEndian <| stateToBytes state
   where lanesToExtract := Int.toNat ∘ Rat.ceil <| l / (64 / 8)
-        threshold := rate / 64
-        extract := λ (x, s) ↦
-                     if x < threshold
-                     then Option.some (s[x / 5 + x % 5 * 5]!, (x.succ, s))
-                     else extract (0, keccakF s)
+        extract (xXs : Nat × Array UInt64) :=
+          if eq : xXs.1 < rate / 64
+          then Option.some (xXs.2[xXs.1 / 5 + xXs.1 % 5 * 5]!, (xXs.1.succ, xXs.2))
+          else have : 0 < xXs.fst := by omega
+               extract (0, keccakF xXs.2)
+        termination_by xXs.1
         stateToBytes (s : Array UInt64) : Array UInt64 := Absorb.unfoldrN lanesToExtract extract (0, s)
         toLittleEndian (arr : Array UInt64) : ByteArray :=
           arr.foldl (init := ByteArray.empty) λ acc elem ↦
@@ -175,12 +179,12 @@ partial def squeeze' (rate : Nat) (l : Nat) (state : SHA3SR) : ByteArray :=
 
 open Absorb
 
-def hashFunction (paddingFunction : Nat → ByteArray → SHA3SR) (rate : Nat) (inp : ByteArray) : ByteArray :=
-  squeeze' rate outputBytes ∘ Absorb.absorb rate ∘ byteArrayOfSHA3SR ∘ paddingFunction (rate / 8) $ inp
+def hashFunction (paddingFunction : Nat → ByteArray → SHA3SR) (rate : Nat) (h : rate / 64 ≠ 0) (inp : ByteArray) : ByteArray :=
+  squeeze' rate h outputBytes ∘ Absorb.absorb rate h ∘ byteArrayOfSHA3SR ∘ paddingFunction (rate / 8) $ inp
   where outputBytes := (1600 - rate) / 16
 
 def keccak256 (data : ByteArray) : ByteArray :=
-  hashFunction paddingKeccak 1088 data
+  hashFunction paddingKeccak 1088 (by decide) data
 
 end HashFunctions
 

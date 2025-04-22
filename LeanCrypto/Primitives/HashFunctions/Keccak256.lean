@@ -71,22 +71,17 @@ namespace Absorb
 
 variable {α β : Type}
 
-partial def unfoldr (f : β → Option (α × β)) (b0 : β) : Array α :=
-  let build g := g List.cons []
-  let res : List α :=
-    build λ c n ↦
-      let rec go i b :=
-      match f b with
-        | .some (a, new_b) => c a <| go i.succ new_b
-        | .none            => n
-      go 0 b0
-  res.toArray
+def unfoldr {α β : Type} [sz : SizeOf β]
+            (f : (b : β) → Option (α × {b' : β // sizeOf b' < sizeOf b})) (b : β) : Array α :=
+  match f b with
+  | .none => #[]
+  | .some (a, ⟨b', _⟩) => ⟨a :: (unfoldr f b').toList⟩
 
-partial def unfoldrN {α β} (m : Nat) (f : β → Option (α × β)) (b0 : β) : Array α :=
+def unfoldrN {α β} (m : Nat) (f : β → Option (α × β)) (b0 : β) : Array α :=
   let build g := g List.cons []
   let res : List α :=
     build λ c n ↦
-      let rec go b i := if i == 0 then n else
+      let rec go b i := if i = 0 then n else
                         match f b with
                           | .some (a, new_b) => c a <| go new_b (i - 1)
                           | .none            => n
@@ -97,11 +92,16 @@ def ifoldl {α β : Type} (f : α → Nat → β → α) (init : α) (as : Array
   Array.range as.size |>.zip as |>.foldl (λ acc (i, elem) ↦ f acc i elem) init
 
 def toBlocks : ByteArray → Array UInt64 :=
-  unfoldr toLane
-    where toLane (input : ByteArray) : Option (UInt64 × ByteArray) :=
-            if input.isEmpty then .none
-            else let (h, t) := input.data.splitAt 8
-                 .some (ifoldl createWord64 0 h, ⟨t⟩)
+  unfoldr (sz := ⟨ByteArray.size⟩) toLane
+    where toLane (input : ByteArray) :=
+            if eq₁ : input.isEmpty then .none
+            else match eq₂ : input.data.splitAt 8 with
+                 | (h, t) =>
+                 .some (ifoldl createWord64 0 h, ⟨⟨t⟩, by simp [show t = (input.data.splitAt 8).snd by simp [eq₂], ByteArray.size]
+                                                          have : input.data.size ≠ 0 := by
+                                                            simp [ByteArray.isEmpty, ByteArray.size] at *
+                                                            assumption
+                                                          omega⟩)
           createWord64 acc offset octet := acc ^^^ (octet.toUInt64 <<< (UInt64.ofNat offset * 8))
 
 partial def absorbBlock (rate : Nat) (state : Array UInt64) (input : Array UInt64) : Array UInt64 :=

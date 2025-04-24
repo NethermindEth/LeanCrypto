@@ -27,6 +27,10 @@ def backpermute : Array α → Array Nat → Array α :=
 def splitAt (n : Nat) (l : Array α) : Array α × Array α :=
   (l.extract 0 n, l.extract n l.size)
 
+@[simp]
+theorem size_snd_splitAt {α} {n : Nat} {l : Array α} :
+  (splitAt n l).snd.size = l.size - n := by simp [splitAt]
+
 end
 
 end Array
